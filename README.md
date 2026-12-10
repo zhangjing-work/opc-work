@@ -80,4 +80,4 @@ python app.py
 
 ## GitHub
 
-建议将仓库设为 Private。提交前检查 `config.json`：不要提交真实机房地址、账号、证书或其他敏感信息；API Key 只放在本地环境变量中。
+当前 GitHub 仓库为 `zhangjing-work/opc-work`，公开可见。不要提交真实机房地址、账号、证书或其他敏感信息；API Key 只放在本地环境变量中。若接入真实机房或加入敏感资料，请改用私有仓库。
