@@ -1,0 +1,80 @@
+{
+  "mode": "generated",
+  "opcua": {
+    "endpoint": "opc.tcp://127.0.0.1:53530/OPCUA/SimulationServer",
+    "nodes": {
+      "temperature": {
+        "node_id": "",
+        "unit": "°C"
+      },
+      "humidity": {
+        "node_id": "",
+        "unit": "%"
+      },
+      "ups_voltage": {
+        "node_id": "",
+        "unit": "V"
+      },
+      "server_1_online": {
+        "node_id": "",
+        "unit": ""
+      },
+      "server_2_online": {
+        "node_id": "",
+        "unit": ""
+      },
+      "server_3_online": {
+        "node_id": "",
+        "unit": ""
+      },
+      "server_4_online": {
+        "node_id": "",
+        "unit": ""
+      }
+    }
+  },
+  "thresholds": {
+    "temperature": {
+      "high": 80,
+      "unit": "°C"
+    },
+    "humidity": {
+      "low": 20,
+      "high": 75,
+      "unit": "%"
+    },
+    "ups_voltage": {
+      "low": 210,
+      "high": 240,
+      "unit": "V"
+    },
+    "server_1_online": {
+      "offline_values": [
+        false,
+        "offline",
+        "down"
+      ]
+    },
+    "server_2_online": {
+      "offline_values": [
+        false,
+        "offline",
+        "down"
+      ]
+    },
+    "server_3_online": {
+      "offline_values": [
+        false,
+        "offline",
+        "down"
+      ]
+    },
+    "server_4_online": {
+      "offline_values": [
+        false,
+        "offline",
+        "down"
+      ]
+    }
+  }
+}

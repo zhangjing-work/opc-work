@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OPC UA 监控 AI 助手</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #10151e; color: #e8edf5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 18px; }
+    main { max-width: 900px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }
+    h1 { margin: 0 0 8px; font-size: 25px; }
+    .muted, .meta { color: #96a2b5; font-size: 13px; }
+    .badge { padding: 7px 12px; border-radius: 999px; background: #263445; white-space: nowrap; }
+    .online { color: #6ee7a8; } .offline { color: #ff8585; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .card { background: #19212d; border: 1px solid #293648; border-radius: 14px; padding: 18px; }
+    .value { font-size: 34px; font-weight: 650; margin: 12px 0 4px; }
+    .alerts { display: grid; gap: 10px; margin-top: 16px; }
+    .alert { border-left: 4px solid #ffb84d; }
+    .error { color: #ffaeae; }
+    a { color: #9dc0ff; margin-right: 14px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 620px; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #293648; font-size: 13px; }
+    th { color: #96a2b5; }
+    button { margin-top: 16px; padding: 10px 15px; border: 0; border-radius: 8px; background: #79a8ff; color: #10151e; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #analysis { line-height: 1.65; white-space: pre-wrap; }
+    textarea { width: 100%; min-height: 78px; resize: vertical; padding: 10px; border: 1px solid #40516a; border-radius: 8px; background: #10151e; color: inherit; font: inherit; }
+    .chat-answer { margin-top: 12px; line-height: 1.65; white-space: pre-wrap; }
+    footer { margin-top: 20px; font-size: 12px; color: #8290a4; }
+    @media (max-width: 560px) { body { padding: 22px 12px; } header { flex-direction: column; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>OPC UA 监控 AI 助手</h1>
+      <div class="muted">只读监控 · 阈值规则告警 · AI 辅助解释</div>
+    </div>
+    <div id="connection" class="badge">正在获取状态…</div>
+  </header>
+  <section id="readings" class="grid"></section>
+  <section id="simulation-controls" class="card" style="margin-top:16px;display:none">
+    <h2 style="margin-top:0">仿真故障演示</h2>
+    <label for="simulated-fault">选择仿真状态</label>
+    <select id="simulated-fault" style="padding:9px;border-radius:8px;background:#10151e;color:inherit">
+      <option value="normal">正常状态</option>
+      <option value="high_temperature">机房高温</option>
+      <option value="ups_low">UPS 低电压</option>
+      <option value="server_1_offline">服务器 1 离线</option>
+      <option value="server_2_offline">服务器 2 离线</option>
+      <option value="server_3_offline">服务器 3 离线</option>
+      <option value="server_4_offline">服务器 4 离线</option>
+    </select>
+    <button id="set-fault" type="button">应用仿真状态</button>
+    <div id="simulation-message" class="meta" aria-live="polite"></div>
+  </section>
+  <section>
+    <h2>告警</h2>
+    <div id="alerts" class="alerts"></div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2 style="margin-top:0">历史记录</h2>
+    <p><a href="/api/history.csv">导出监控历史 CSV</a><a href="/api/alerts.csv">导出告警持续时间 CSV</a></p>
+    <div id="history" class="table-wrap muted">正在加载历史记录…</div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2 style="margin-top:0">巡检助手</h2>
+    <label for="question">自然语言查询</label>
+    <textarea id="question" maxlength="1000" placeholder="例如：机房当前最高温度是多少？有没有告警？"></textarea>
+    <button id="ask" type="button">发送问题</button>
+    <div id="chat-answer" class="chat-answer muted" aria-live="polite"></div>
+    <hr style="border-color:#293648;margin:20px 0">
+    <div id="analysis" class="muted">点击按钮，根据当前监控数据生成说明。</div>
+    <button id="analyze" type="button">生成 AI 解读</button>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2 style="margin-top:0">安全拦截记录</h2>
+    <div id="security-events" class="table-wrap muted">正在加载拦截记录…</div>
+  </section>
+  <footer id="meta"></footer>
+</main>
+<script>
+  const readings = document.getElementById("readings");
+  const alerts = document.getElementById("alerts");
+  const connection = document.getElementById("connection");
+  const meta = document.getElementById("meta");
+  const analysis = document.getElementById("analysis");
+  const history = document.getElementById("history");
+  const securityEvents = document.getElementById("security-events");
+  const chatAnswer = document.getElementById("chat-answer");
+  const simulationControls = document.getElementById("simulation-controls");
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  function displayValue(value) {
+    if (value === true) return "在线";
+    if (value === false) return "离线";
+    return String(value);
+  }
+
+  function displayName(name) {
+    return ({
+      temperature: "机房温度",
+      humidity: "机房湿度",
+      ups_voltage: "UPS 电压",
+      server_1_online: "服务器 1 状态",
+      server_2_online: "服务器 2 状态",
+      server_3_online: "服务器 3 状态",
+      server_4_online: "服务器 4 状态"
+    })[name] || name;
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch("/api/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("状态请求失败：" + response.status);
+      const data = await response.json();
+      simulationControls.style.display = data.source === "内置仿真数据" ? "block" : "none";
+      if (data.simulated_fault) {
+        document.getElementById("simulated-fault").value = data.simulated_fault;
+      }
+      connection.textContent = data.connected ? "已连接 · " + data.source : "未连接 · " + data.source;
+      connection.className = "badge " + (data.connected ? "online" : "offline");
+      connection.title = data.error || "";
+      readings.innerHTML = data.readings.length ? data.readings.map(reading =>
+        `<article class="card"><div class="muted">${escapeHtml(displayName(reading.name))}</div>
+         <div class="value">${escapeHtml(displayValue(reading.value))} <small>${escapeHtml(reading.unit)}</small></div>
+         <div class="meta">质量：${escapeHtml(reading.quality)}</div></article>`
+      ).join("") : `<article class="card error">${escapeHtml(data.error || "等待监控数据…")}</article>`;
+      alerts.innerHTML = data.alerts.length ? data.alerts.map(alert =>
+        `<article class="card alert"><strong>${escapeHtml(alert.title)}</strong>
+         <div class="meta">${escapeHtml(alert.evidence)}</div></article>`
+      ).join("") : '<article class="card muted">暂无告警</article>';
+      meta.textContent = `数据来源：${data.source} · 更新时间：${data.timestamp}` +
+        (data.ai_configured ? " · AI 模型已配置" : " · 未配置 AI 模型时使用规则说明") +
+        (data.notifications.configured_channels.length
+          ? " · 告警推送：" + data.notifications.configured_channels.join("、")
+          : " · 未配置告警 webhook") +
+        (data.notifications.last_delivery.status === "ready" ||
+         data.notifications.last_delivery.status === "not_configured"
+          ? ""
+          : " · 最近推送：" + data.notifications.last_delivery.message) +
+        (data.history_error ? " · " + data.history_error : "");
+    } catch (error) {
+      connection.textContent = "服务异常";
+      connection.className = "badge offline";
+      connection.title = error.message;
+    }
+  }
+
+  document.getElementById("analyze").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    analysis.textContent = "正在分析当前数据…";
+    try {
+      const response = await fetch("/api/analyze", { method: "POST" });
+      const result = await response.json();
+      analysis.textContent = result.text + (result.error ? "\n\n提示：" + result.error : "");
+      analysis.className = result.error ? "error" : "";
+    } catch (error) {
+      analysis.textContent = "分析失败：" + error.message;
+      analysis.className = "error";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function formatDuration(seconds) {
+    const total = Math.floor(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const remaining = total % 60;
+    return `${hours}小时${minutes}分${remaining}秒`;
+  }
+
+  async function refreshHistory() {
+    try {
+      const response = await fetch("/api/history?limit=20", { cache: "no-store" });
+      if (!response.ok) throw new Error("历史记录请求失败：" + response.status);
+      const data = await response.json();
+      const eventRows = data.alert_events.map(event =>
+        `<tr><td>${escapeHtml(event.started_at)}</td>
+         <td>${escapeHtml(event.title)}</td>
+         <td>${escapeHtml(event.ended_at || "进行中")}</td>
+         <td>${escapeHtml(formatDuration(event.duration_seconds))}</td></tr>`
+      );
+      const snapshotRows = data.snapshots.map(snapshot => {
+        const values = snapshot.readings.map(reading =>
+          `${displayName(reading.name)}：${displayValue(reading.value)} ${reading.unit}`
+        ).join("；");
+        const alertsText = snapshot.alerts.map(alert => alert.title).join("、");
+        return `<tr><td>${escapeHtml(snapshot.timestamp)}</td>
+          <td>${escapeHtml(snapshot.connected ? "正常" : "通讯中断")}</td>
+          <td>${escapeHtml(values || snapshot.error || "无读数")}</td>
+          <td>${escapeHtml(alertsText || "—")}</td></tr>`;
+      });
+      history.innerHTML = `
+        <h3>告警事件</h3>
+        ${eventRows.length
+          ? `<table><thead><tr><th>开始时间</th><th>告警</th><th>恢复时间</th><th>持续时间</th></tr></thead>
+             <tbody>${eventRows.join("")}</tbody></table>`
+          : '<p>暂无告警历史</p>'}
+        <h3>最近采样</h3>
+        ${snapshotRows.length
+          ? `<table><thead><tr><th>时间</th><th>通讯</th><th>读数</th><th>告警</th></tr></thead>
+             <tbody>${snapshotRows.join("")}</tbody></table>`
+          : '<p>暂无采样数据</p>'}`;
+    } catch (error) {
+      history.textContent = "历史记录加载失败：" + error.message;
+      history.className = "table-wrap error";
+    }
+  }
+
+  async function refreshSecurityEvents() {
+    try {
+      const response = await fetch("/api/security-events?limit=20", { cache: "no-store" });
+      if (!response.ok) throw new Error("拦截记录请求失败：" + response.status);
+      const data = await response.json();
+      securityEvents.innerHTML = data.events.length
+        ? `<table><thead><tr><th>时间</th><th>原因</th><th>已拦截输入</th></tr></thead>
+           <tbody>${data.events.map(item => `<tr><td>${escapeHtml(item.timestamp)}</td>
+           <td>${escapeHtml(item.reason)}</td><td>${escapeHtml(item.prompt)}</td></tr>`).join("")}</tbody></table>`
+        : "暂无拦截记录";
+    } catch (error) {
+      securityEvents.textContent = "拦截记录加载失败：" + error.message;
+      securityEvents.className = "table-wrap error";
+    }
+  }
+
+  document.getElementById("ask").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    const question = document.getElementById("question").value.trim();
+    if (!question) {
+      chatAnswer.textContent = "请先输入问题。";
+      chatAnswer.className = "chat-answer error";
+      return;
+    }
+    button.disabled = true;
+    chatAnswer.textContent = "正在读取当前设备数据…";
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: question })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "请求失败");
+      chatAnswer.textContent = result.text + (result.error ? "\n\n提示：" + result.error : "");
+      chatAnswer.className = "chat-answer" + (result.blocked ? " error" : "");
+      if (result.blocked) refreshSecurityEvents();
+    } catch (error) {
+      chatAnswer.textContent = "查询失败：" + error.message;
+      chatAnswer.className = "chat-answer error";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById("set-fault").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    const message = document.getElementById("simulation-message");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fault: document.getElementById("simulated-fault").value })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "请求失败");
+      message.textContent = "已切换仿真状态；设备读数将在下一次采样时更新。";
+      message.className = "meta";
+    } catch (error) {
+      message.textContent = "切换失败：" + error.message;
+      message.className = "meta error";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  refresh();
+  refreshHistory();
+  refreshSecurityEvents();
+  setInterval(refresh, 2000);
+  setInterval(refreshHistory, 10000);
+  setInterval(refreshSecurityEvents, 10000);
+</script>
+</body>
+</html>

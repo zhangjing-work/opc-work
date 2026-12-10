@@ -1,0 +1,2 @@
+# Optional dependency used only when MONITOR_MODE=opcua.
+asyncua>=1.1,<2
