@@ -34,6 +34,8 @@ python app.py
 python -m unittest discover -s tests -v
 ```
 
+测试报告见 [TEST_REPORT.md](TEST_REPORT.md)。
+
 ## 切换到 Prosys 仿真 Server
 
 1. 在本机安装并启动 Prosys OPC UA Simulation Server，确认 Server 正在运行。
