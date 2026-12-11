@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -138,9 +139,10 @@ def main():
     service = MonitorService()
     Handler.service = service
     server = None
+    port = int(os.environ.get("MONITOR_PORT", "8765"))
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-        print("监控 AI 助手已启动：http://127.0.0.1:8765")
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        print("监控 AI 助手已启动：http://127.0.0.1:{}/".format(port))
         print("当前模式：{}".format(service.mode))
         server.serve_forever()
     except KeyboardInterrupt:

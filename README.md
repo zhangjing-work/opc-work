@@ -36,6 +36,11 @@ python -m unittest discover -s tests -v
 
 测试报告见 [TEST_REPORT.md](TEST_REPORT.md)。
 
+其他交付文档：
+
+- [USER_MANUAL.md](USER_MANUAL.md)：中文启动、演示和故障排查手册
+- [STABILITY_TEST.md](STABILITY_TEST.md)：30 分钟稳定性验收说明
+
 ## 切换到 Prosys 仿真 Server
 
 1. 在本机安装并启动 Prosys OPC UA Simulation Server，确认 Server 正在运行。

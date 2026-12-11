@@ -31,6 +31,16 @@ python -m unittest discover -s tests -v
 - 告警历史可通过 CSV 接口导出；
 - 停止旧进程后，页面和接口可由项目工作区独立启动。
 
+### 短时稳定性检查
+
+执行：
+
+```powershell
+python scripts\stability_check.py --duration 12 --interval 1
+```
+
+实际结果：运行约 12.81 秒，完成 11 次周期检查，失败项为 0，报告 `passed: true`。完整验收仍需按 [STABILITY_TEST.md](STABILITY_TEST.md) 执行 30 分钟检查。
+
 ## 尚待完成
 
 以下内容不能由本地仿真自动代替：
